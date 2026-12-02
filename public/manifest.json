@@ -1,0 +1,15 @@
+{
+  "name": "Voice-to-Shop",
+  "short_name": "Voice-to-Shop",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FBF8F1",
+  "theme_color": "#166534",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

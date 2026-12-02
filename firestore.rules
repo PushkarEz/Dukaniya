@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isShopOwner(shopId) {
+      return request.auth != null &&
+        get(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid;
+    }
+
+    match /shops/{shopId} {
+      allow read: if true;
+      allow create: if (request.auth != null && request.resource.data.ownerUid == request.auth.uid)
+                    || (shopId == "demo-sharma-kirana" && !exists(/databases/$(database)/documents/shops/demo-sharma-kirana));
+      allow update, delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+
+      match /products/{productId} {
+        allow read: if true;
+        allow write: if isShopOwner(shopId)
+                     || (shopId == "demo-sharma-kirana" && !exists(/databases/$(database)/documents/shops/demo-sharma-kirana/products/$(productId)));
+      }
+
+      match /orders/{orderId} {
+        allow create: if request.resource.data.keys().hasAll(["customerName", "customerPhone", "items", "total", "status"]);
+        allow read, update, delete: if isShopOwner(shopId);
+      }
+
+      match /customers/{customerId} {
+        allow read, write: if isShopOwner(shopId);
+        match /transactions/{txId} {
+          allow read, write: if isShopOwner(shopId);
+        }
+      }
+    }
+  }
+}
