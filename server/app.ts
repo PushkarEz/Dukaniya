@@ -1,7 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import { aiRateLimiter } from './rateLimit';
-import { callGeminiStructured } from './gemini';
+import { callGeminiStructured, CallGeminiOptions } from './gemini';
+import { callGroqStructured } from './groq';
 import {
   VOICE_CATALOG_SCHEMA,
   LEDGER_SCHEMA,
@@ -24,8 +25,43 @@ function checkBase64Size(base64?: string): boolean {
   return approxBytes <= MAX_MEDIA_BYTES;
 }
 
+async function runAiWithFallback<T>(options: CallGeminiOptions): Promise<T> {
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+  const hasGroq = Boolean(process.env.GROQ_API_KEY);
+
+  if (hasGemini) {
+    try {
+      return await callGeminiStructured<T>(options);
+    } catch (geminiErr: any) {
+      if (hasGroq) {
+        return await callGroqStructured<T>(
+          options.systemInstruction,
+          options.parts,
+          options.responseSchema
+        );
+      }
+      throw geminiErr;
+    }
+  }
+
+  if (hasGroq) {
+    return await callGroqStructured<T>(
+      options.systemInstruction,
+      options.parts,
+      options.responseSchema
+    );
+  }
+
+  throw new Error('Neither GEMINI_API_KEY nor GROQ_API_KEY is set on the server.');
+}
+
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' });
+  res.json({
+    ok: true,
+    hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+    hasGroqKey: Boolean(process.env.GROQ_API_KEY),
+    model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+  });
 });
 
 app.post('/api/parse-voice', aiRateLimiter, async (req, res) => {
@@ -57,7 +93,7 @@ app.post('/api/parse-voice', aiRateLimiter, async (req, res) => {
       parts.push({ text: String(text) });
     }
 
-    const result = await callGeminiStructured({
+    const result = await runAiWithFallback({
       systemInstruction: buildVoiceSystemPrompt(language, JSON.stringify(catalog)),
       parts,
       responseSchema: VOICE_CATALOG_SCHEMA,
@@ -66,7 +102,7 @@ app.post('/api/parse-voice', aiRateLimiter, async (req, res) => {
     res.json(result);
   } catch (err: any) {
     console.error('/api/parse-voice error:', err?.message);
-    res.status(502).json({ error: 'AI parsing failed. Please try again.' });
+    res.status(502).json({ error: err?.message || 'AI parsing failed. Please try again.' });
   }
 });
 
@@ -104,7 +140,7 @@ app.post('/api/parse-ledger', aiRateLimiter, async (req, res) => {
       parts.push({ text: String(text) });
     }
 
-    const result = await callGeminiStructured({
+    const result = await runAiWithFallback({
       systemInstruction: buildLedgerSystemPrompt(language),
       parts,
       responseSchema: LEDGER_SCHEMA,
@@ -113,7 +149,7 @@ app.post('/api/parse-ledger', aiRateLimiter, async (req, res) => {
     res.json(result);
   } catch (err: any) {
     console.error('/api/parse-ledger error:', err?.message);
-    res.status(502).json({ error: 'Ledger parsing failed. Please try again.' });
+    res.status(502).json({ error: err?.message || 'Ledger parsing failed. Please try again.' });
   }
 });
 
@@ -127,7 +163,7 @@ app.post('/api/voice-search', aiRateLimiter, async (req, res) => {
       return res.status(413).json({ error: 'Audio exceeds 5 MB limit.' });
     }
 
-    const result = await callGeminiStructured({
+    const result = await runAiWithFallback({
       systemInstruction: `Convert the customer's spoken grocery search (Hindi, Marathi, or Hinglish) into a short product search keyword (1-3 words, e.g., "Maggi", "Amul दूध", "Parle-G", "नमक") and provide the original transcript. Language UI: ${language}.`,
       parts: [
         {
@@ -144,14 +180,14 @@ app.post('/api/voice-search', aiRateLimiter, async (req, res) => {
     res.json(result);
   } catch (err: any) {
     console.error('/api/voice-search error:', err?.message);
-    res.status(502).json({ error: 'Voice search failed.' });
+    res.status(502).json({ error: err?.message || 'Voice search failed.' });
   }
 });
 
 app.post('/api/generate-text', aiRateLimiter, async (req, res) => {
   try {
     const { context, language = 'hi' } = req.body || {};
-    const result = await callGeminiStructured({
+    const result = await runAiWithFallback({
       systemInstruction: `Write a polite, concise WhatsApp message for an Indian kirana shop in ${
         language === 'en' ? 'English' : 'Hindi (Devanagari)'
       }. No emojis. Keep it warm and clear.`,
@@ -161,7 +197,7 @@ app.post('/api/generate-text', aiRateLimiter, async (req, res) => {
     res.json(result);
   } catch (err: any) {
     console.error('/api/generate-text error:', err?.message);
-    res.status(502).json({ error: 'Message generation failed.' });
+    res.status(502).json({ error: err?.message || 'Message generation failed.' });
   }
 });
 
