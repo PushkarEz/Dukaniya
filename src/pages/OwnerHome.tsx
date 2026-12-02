@@ -60,7 +60,7 @@ function playOrderChime() {
     osc.start();
     osc.stop(ctx.currentTime + 0.45);
   } catch {
-    // Autoplay blocked until user taps page
+    // Ignore autoplay block
   }
 }
 
@@ -95,6 +95,7 @@ export const OwnerHome: React.FC<OwnerHomeProps> = ({
 
   const [showSettings, setShowSettings] = useState(false);
   const [editShopName, setEditShopName] = useState(shop.name);
+  const [editWhatsapp, setEditWhatsapp] = useState(shop.whatsapp);
   const [editUpi, setEditUpi] = useState(shop.upiId);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -179,7 +180,14 @@ export const OwnerHome: React.FC<OwnerHomeProps> = ({
         }),
       });
 
-      const data = await res.json();
+      const raw = await res.text();
+      let data: any = {};
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch {
+        throw new Error(t.retryPrompt);
+      }
+
       if (!res.ok) {
         throw new Error(data.error || t.retryPrompt);
       }
@@ -283,8 +291,10 @@ export const OwnerHome: React.FC<OwnerHomeProps> = ({
   };
 
   const saveSettings = async () => {
+    const cleanPhone = editWhatsapp.replace(/\D/g, '').slice(-10);
     await updateDoc(doc(db, 'shops', shop.id), {
       name: editShopName.trim() || shop.name,
+      whatsapp: cleanPhone.length === 10 ? cleanPhone : shop.whatsapp,
       upiId: editUpi.trim() || shop.upiId,
     });
     setShowSettings(false);
@@ -511,6 +521,16 @@ export const OwnerHome: React.FC<OwnerHomeProps> = ({
               <input
                 value={editShopName}
                 onChange={(e) => setEditShopName(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-xl border border-borderWarm mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-bold">{t.whatsappLabel}</label>
+              <input
+                inputMode="numeric"
+                maxLength={10}
+                value={editWhatsapp}
+                onChange={(e) => setEditWhatsapp(e.target.value.replace(/\D/g, ''))}
                 className="w-full min-h-[44px] px-3 rounded-xl border border-borderWarm mt-1"
               />
             </div>
