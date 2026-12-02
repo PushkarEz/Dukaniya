@@ -108,7 +108,7 @@ export const ConfirmActions: React.FC<ConfirmActionsProps> = ({
             category: act.category,
             price: act.price ?? 0,
             unit: act.unit || '1 pc',
-            inStock: act.type !== 'out_of_stock',
+            inStock: true,
             discountPercent: act.discountPercent || null,
             updatedAt: now,
           });

@@ -12,7 +12,7 @@ async function getAvailableGroqModels(apiKey: string): Promise<string[]> {
   });
 
   if (!res.ok) {
-    return ['llama-3.1-8b-instant'];
+    return ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
   }
 
   const json: any = await res.json();
@@ -115,19 +115,17 @@ export async function callGroqStructured<T>(
 
   let candidates: string[];
   if (imagePart) {
-    candidates = rankModels(
-      chatPool.filter((id) => /llama-4|vision/i.test(id)),
-      [/llama-4-scout/i, /llama-4-maverick/i, /vision/i]
-    );
+    const visionPool = chatPool.filter((id) => /llama-4|vision/i.test(id));
+    if (visionPool.length === 0) {
+      throw new Error('Photo ledger parsing needs GEMINI_API_KEY. Voice and text work with Groq!');
+    }
+    candidates = rankModels(visionPool, [/llama-4-scout/i, /llama-4-maverick/i, /vision/i]);
   } else {
     candidates = rankModels(chatPool, [
-      /llama-3\.3/i,
-      /llama-4-maverick/i,
-      /llama-4-scout/i,
       /gpt-oss-120b/i,
       /qwen/i,
-      /llama-3\.1-8b-instant/i,
       /gpt-oss-20b/i,
+      /llama/i,
     ]);
   }
 
@@ -135,7 +133,7 @@ export async function callGroqStructured<T>(
     candidates = [process.env.GROQ_MODEL, ...candidates.filter((c) => c !== process.env.GROQ_MODEL)];
   }
   if (candidates.length === 0) {
-    candidates = ['llama-3.1-8b-instant'];
+    candidates = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
   }
 
   const content: any = imagePart?.inlineData
